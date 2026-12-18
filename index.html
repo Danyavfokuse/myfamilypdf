@@ -1,0 +1,2476 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0071E3" />
+  <meta name="description" content="Простой и безопасный редактор PDF и сканов прямо в браузере." />
+  <title>Редактор PDF — Просто и понятно</title>
+
+  <!-- Встроенная иконка сайта (Favicon) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230071E3'/%3E%3Cpath d='M20 14h16l10 10v26a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z' fill='white'/%3E%3Cpath d='M36 14v10h10' fill='none' stroke='%230071E3' stroke-width='3' stroke-linejoin='round'/%3E%3Cpath d='M23 36l6 6 12-12' fill='none' stroke='%230071E3' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- Шрифты с полной поддержкой кириллицы -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Inter:wght@400;500;600;700&family=Marck+Script&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            caveat: ['Caveat', 'cursive'],
+            marck: ['"Marck Script"', 'cursive'],
+          },
+          boxShadow: {
+            'card': '0 4px 20px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04)',
+            'paper': '0 10px 32px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.05)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Библиотеки обработки документов (100% в браузере) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: #F5F5F7;
+      color: #1D1D1F;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.32); }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up { animation: fadeSlideUp 0.2s ease-out forwards; }
+
+    .big-tool-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #1D1D1F;
+      background: #F5F5F7;
+      border: 1.5px solid transparent;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .big-tool-btn:hover:not(:disabled) { background: #E8E8ED; }
+    .big-tool-btn.active {
+      background: #0071E3;
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px rgba(0, 113, 227, 0.28);
+    }
+    .big-tool-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- =====================================================================
+       ШАПКА ПРИЛОЖЕНИЯ
+       ===================================================================== -->
+  <header class="shrink-0 z-30 bg-white border-b border-black/[0.08] px-4 py-2.5 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3 min-w-0">
+      <button id="btnLogoHome" class="flex items-center gap-2.5 focus:outline-none group" title="На начальный экран">
+        <div class="w-9 h-9 rounded-xl bg-[#0071E3] text-white flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <path d="M9 15l2 2 4-4"></path>
+          </svg>
+        </div>
+        <span class="font-bold text-[16px] tracking-tight text-[#1D1D1F]">Редактор PDF</span>
+      </button>
+
+      <div id="headerDocTitleWrap" class="hidden items-center gap-2 pl-3 border-l border-black/[0.10] min-w-0">
+        <input id="headerDocTitle" type="text" value="Документ" aria-label="Название файла"
+          class="bg-[#F5F5F7] hover:bg-[#ECECF0] focus:bg-white focus:ring-2 focus:ring-[#0071E3]/30 text-[15px] font-medium text-[#1D1D1F] rounded-xl px-3 py-1.5 outline-none transition w-44 sm:w-64 truncate" />
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnOpenAnother" class="hidden px-3.5 py-2 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-medium text-[#1D1D1F] transition whitespace-nowrap">
+        Открыть другой файл
+      </button>
+
+      <!-- Скрытые поля выбора файлов -->
+      <input id="globalFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" class="hidden" />
+      <input id="mergeFileInput" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt" class="hidden" />
+
+      <!-- Ненавязчивая кнопка диагностики (для проверки тестов) -->
+      <button id="btnDiagnostics" class="p-2 rounded-xl text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.05] transition" title="Проверка системы (тесты)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 11l3 3L22 4"></path>
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       ЭКРАН 1: НАЧАЛЬНЫЙ ЭКРАН (МАКСИМАЛЬНО ПРОСТОЙ)
+       ===================================================================== -->
+  <main id="viewLanding" class="flex-1 overflow-y-auto flex flex-col items-center justify-center px-4 py-10">
+    <div class="w-full max-w-2xl text-center animate-fade-up">
+      <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-[#1D1D1F] mb-3">
+        Простой редактор документов
+      </h1>
+      <p class="text-base sm:text-lg text-[#515154] max-w-xl mx-auto mb-8 leading-relaxed">
+        Исправляйте текст в PDF и сканах, переворачивайте страницы и ставьте подпись. Файлы никуда не отправляются — всё работает прямо на компьютере.
+      </p>
+
+      <!-- Огромная зона загрузки -->
+      <div id="dropZone" class="bg-white rounded-3xl border-2 border-dashed border-[#0071E3]/40 hover:border-[#0071E3] hover:bg-blue-50/20 transition-all p-10 sm:p-14 shadow-card cursor-pointer group">
+        <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-[#0071E3]/10 text-[#0071E3] flex items-center justify-center group-hover:scale-105 transition-transform">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <p class="text-xl font-bold text-[#1D1D1F] mb-2">Перетащите файл сюда</p>
+        <p class="text-sm sm:text-base text-[#6E6E73] mb-6">Подходят PDF, сканы, фото с телефона (JPG, PNG) и Word (.docx)</p>
+        <button id="btnOpenFileLanding" type="button" class="inline-flex items-center gap-2.5 px-8 py-4 rounded-2xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-base font-semibold shadow-md transition">
+          Выбрать файл на компьютере
+        </button>
+      </div>
+
+      <!-- Потренироваться -->
+      <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <button id="btnDemoContract" class="px-5 py-2.5 rounded-2xl bg-white hover:bg-[#FAFAFC] border border-black/[0.10] text-sm font-medium text-[#1D1D1F] shadow-sm transition">
+          Открыть пример договора (потренироваться)
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       ЭКРАН 2: РЕДАКТОР ДОКУМЕНТА
+       ===================================================================== -->
+  <section id="viewPdfStudio" class="hidden flex-1 flex flex-col min-h-0">
+    <!-- Главная панель инструментов: только нужные крупные кнопки -->
+    <div class="shrink-0 bg-white border-b border-black/[0.08] px-4 py-2.5 flex items-center justify-between gap-3 overflow-x-auto">
+      <div class="flex items-center gap-2" id="pdfToolBar">
+        <button class="big-tool-btn active" data-tool="edit-text" title="Нажмите на текст или обведите место на скане">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+          <span>Исправить текст</span>
+        </button>
+
+        <button class="big-tool-btn" data-tool="whiteout" title="Скрыть ненужный фрагмент цветом бумаги">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 20H7L3 16c-1-1-1-2.5 0-3.5L13.5 2c1-1 2.5-1 3.5 0l4.5 4.5c1 1 1 2.5 0 3.5L12 19.5"></path></svg>
+          <span>Замазать</span>
+        </button>
+
+        <button class="big-tool-btn" data-tool="signature" title="Поставить подпись или печать">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 20H4"></path><path d="M4 16c2-5 5-8 7-8 1.5 0 2 2 1 4s-1 3 1 3c2 0 4-3 6-6"></path></svg>
+          <span>Подпись</span>
+        </button>
+
+        <div class="w-px h-7 bg-black/[0.10] mx-1"></div>
+
+        <button id="btnRotateCurrent" class="big-tool-btn" title="Повернуть текущую страницу по часовой стрелке">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+          <span>Повернуть ↻</span>
+        </button>
+
+        <button id="btnUndo" class="big-tool-btn" title="Отменить последнее действие (Ctrl+Z)" disabled>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 14 4 9 9 4"></polyline><path d="M20 20v-7a4 4 0 0 0-4-4H4"></path></svg>
+          <span>Отменить</span>
+        </button>
+
+        <button id="btnRedo" class="big-tool-btn px-3" title="Вернуть отменённое (Ctrl+Y)" disabled>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 14 20 9 15 4"></polyline><path d="M4 20v-7a4 4 0 0 1 4-4h12"></path></svg>
+        </button>
+      </div>
+
+      <!-- Главная зелёная кнопка сохранения -->
+      <button id="btnSavePdf" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-2xl bg-[#16A34A] hover:bg-[#15803D] text-white text-[15px] font-semibold shadow-sm transition whitespace-nowrap shrink-0">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Сохранить PDF</span>
+      </button>
+    </div>
+
+    <!-- Рабочая область: Страницы слева + Холст по центру -->
+    <div class="flex-1 flex min-h-0 overflow-hidden">
+      <!-- Левая панель миниатюр -->
+      <aside class="w-44 sm:w-52 bg-white border-r border-black/[0.08] flex flex-col shrink-0">
+        <div class="px-3 py-2.5 border-b border-black/[0.06] flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#6E6E73]">Страницы</span>
+          <span id="pageCountBadge" class="text-xs font-bold text-[#1D1D1F] bg-[#F5F5F7] px-2 py-0.5 rounded-full">0</span>
+        </div>
+
+        <div id="pagesList" class="flex-1 overflow-y-auto p-2.5 space-y-3"></div>
+
+        <div class="p-2.5 border-t border-black/[0.06] space-y-1.5">
+          <button id="btnMergeAddFile" class="w-full py-2.5 px-3 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1D1D1F] flex items-center justify-center gap-1.5 transition">
+            <span>+ Добавить PDF / фото</span>
+          </button>
+          <button id="btnAddBlankPage" class="w-full py-1.5 px-3 rounded-xl hover:bg-[#F5F5F7] text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] transition">
+            + Пустой лист
+          </button>
+        </div>
+      </aside>
+
+      <!-- Центр: подсказка + быстрая панель выделения + страница -->
+      <div class="flex-1 flex flex-col min-w-0 bg-[#F5F5F7]">
+        <!-- Строка понятной подсказки ИЛИ быстрых кнопок выделенного объекта -->
+        <div class="shrink-0 px-4 py-2 bg-[#F5F5F7] border-b border-black/[0.06] flex flex-wrap items-center justify-center gap-2 min-h-[48px]">
+          <!-- Обычная подсказка -->
+          <div id="toolHintBanner" class="flex items-center gap-2 text-sm text-[#424245] font-medium">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#0071E3] shrink-0"></span>
+            <span id="toolHintText">Нажмите на текст, чтобы исправить — или обведите рамкой нужное место на скане</span>
+          </div>
+
+          <!-- Контекстная панель, когда выбран текст/подпись/замазка -->
+          <div id="floatingBar" class="hidden flex flex-wrap items-center justify-center gap-2 bg-white px-3.5 py-1.5 rounded-2xl shadow-card border border-black/[0.08]">
+            <div id="floatTextControls" class="hidden flex items-center gap-1.5">
+              <button id="btnFontDec" class="px-2.5 py-1 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-bold" title="Сделать шрифт мельче">А−</button>
+              <span id="floatFontSizeLabel" class="text-xs font-semibold text-[#6E6E73] min-w-[34px] text-center">15</span>
+              <button id="btnFontInc" class="px-2.5 py-1 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-bold" title="Сделать шрифт крупнее">А+</button>
+              <button id="btnFloatBold" class="px-3 py-1 rounded-xl bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-bold" title="Жирный шрифт">Ж</button>
+              <div class="w-px h-5 bg-black/[0.10] mx-1"></div>
+              <div id="floatColorBtns" class="flex items-center gap-1.5">
+                <button class="float-color-btn w-6 h-6 rounded-full bg-[#111827] border border-black/20" data-color="#111827" title="Чёрный"></button>
+                <button class="float-color-btn w-6 h-6 rounded-full bg-[#1e3a8a] border border-black/20" data-color="#1e3a8a" title="Синий (как ручка)"></button>
+                <button class="float-color-btn w-6 h-6 rounded-full bg-[#b91c1c] border border-black/20" data-color="#b91c1c" title="Красный"></button>
+              </div>
+              <div class="w-px h-5 bg-black/[0.10] mx-1"></div>
+            </div>
+
+            <button id="btnFloatEdit" class="hidden px-3 py-1 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0071E3] text-xs font-semibold">
+              Изменить текст
+            </button>
+
+            <button id="btnFloatDelete" class="px-3 py-1 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold">
+              Удалить
+            </button>
+          </div>
+        </div>
+
+        <!-- Прокручиваемая область листа -->
+        <div id="canvasViewport" class="flex-1 overflow-auto flex flex-col items-center p-5 sm:p-8 relative">
+          <div id="pageStage" class="relative bg-white shadow-paper rounded-sm select-none shrink-0">
+            <canvas id="pdfBaseCanvas" class="block"></canvas>
+            <canvas id="pdfOverlayCanvas" class="absolute inset-0 block touch-none"></canvas>
+            <textarea id="inlineTextEditor"
+              class="hidden absolute z-20 bg-white border-2 border-[#0071E3] rounded-md px-1 py-0.5 outline-none resize-none shadow-lg"
+              style="line-height: 1.28; overflow: hidden;"></textarea>
+          </div>
+        </div>
+
+        <!-- Нижняя полоска масштаба -->
+        <div class="shrink-0 bg-white border-t border-black/[0.08] px-4 py-1.5 flex items-center justify-center gap-2">
+          <button id="btnZoomOut" class="px-3 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-bold">−</button>
+          <span id="zoomLabel" class="text-xs font-semibold text-[#424245] min-w-[48px] text-center">100%</span>
+          <button id="btnZoomIn" class="px-3 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#E8E8ED] text-sm font-bold">+</button>
+          <button id="btnZoomFit" class="ml-1 px-3 py-1 rounded-lg bg-[#F5F5F7] hover:bg-[#E8E8ED] text-xs font-semibold text-[#1D1D1F]">По экрану</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       МОДАЛЬНОЕ ОКНО: ПОДПИСЬ И ПЕЧАТЬ
+       ===================================================================== -->
+  <div id="modalSignature" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border border-black/[0.08] w-full max-w-lg overflow-hidden animate-fade-up">
+      <div class="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
+        <h3 class="font-bold text-lg text-[#1D1D1F]">Подпись или печать</h3>
+        <button data-close-modal="modalSignature" class="w-8 h-8 rounded-xl hover:bg-[#F5F5F7] text-[#6E6E73] text-lg font-bold">✕</button>
+      </div>
+
+      <!-- Сохранённые подписи сверху — для вставки в 1 клик -->
+      <div id="savedSignaturesWrap" class="hidden px-6 pt-4">
+        <div class="text-xs font-bold uppercase tracking-wider text-[#0071E3] mb-2">Ваши сохранённые подписи (нажмите, чтобы сразу поставить)</div>
+        <div id="savedSignaturesList" class="flex gap-2.5 overflow-x-auto pb-2"></div>
+      </div>
+
+      <!-- Вкладки создания новой -->
+      <div class="px-6 pt-4">
+        <div class="grid grid-cols-3 bg-[#F5F5F7] p-1 rounded-xl text-xs font-semibold">
+          <button class="sig-tab py-2 rounded-lg bg-white shadow-sm text-[#1D1D1F]" data-sig-tab="draw">Нарисовать</button>
+          <button class="sig-tab py-2 rounded-lg text-[#6E6E73]" data-sig-tab="type">Напечатать</button>
+          <button class="sig-tab py-2 rounded-lg text-[#6E6E73]" data-sig-tab="upload">Фото подписи</button>
+        </div>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <!-- Таб 1: Нарисовать -->
+        <div id="sigTabDraw" class="space-y-3">
+          <div class="relative rounded-2xl border-2 border-black/[0.12] bg-[#FAFAFC] overflow-hidden">
+            <canvas id="sigDrawCanvas" width="460" height="170" class="w-full h-[170px] cursor-crosshair touch-none"></canvas>
+            <button id="btnSigClearDraw" class="absolute top-2 right-2 px-3 py-1 rounded-lg bg-white border border-black/[0.12] text-xs font-medium text-[#424245] hover:bg-[#F5F5F7]">Очистить</button>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2.5">
+              <span class="text-[#6E6E73] font-medium">Цвет ручки:</span>
+              <button class="sig-color-btn w-7 h-7 rounded-full bg-[#1e3a8a] ring-2 ring-offset-2 ring-[#0071E3]" data-color="#1e3a8a"></button>
+              <button class="sig-color-btn w-7 h-7 rounded-full bg-[#111827]" data-color="#111827"></button>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-[#6E6E73] font-medium">Толщина:</span>
+              <input id="sigPenWidth" type="range" min="1.5" max="6" step="0.5" value="2.8" class="w-24 accent-[#0071E3]" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Таб 2: Напечатать -->
+        <div id="sigTabType" class="hidden space-y-3">
+          <input id="sigTypeInput" type="text" placeholder="Введите фамилию и инициалы…" value="Иванов А.С."
+            class="w-full rounded-xl border border-black/[0.16] px-4 py-2.5 text-base outline-none focus:border-[#0071E3]" />
+          <div class="grid grid-cols-3 gap-2">
+            <button class="sig-font-btn p-2.5 rounded-xl border-2 border-[#0071E3] bg-blue-50/40 text-center" data-font="Caveat">
+              <div class="font-caveat text-2xl text-[#1e3a8a] truncate">Подпись</div>
+            </button>
+            <button class="sig-font-btn p-2.5 rounded-xl border border-black/[0.12] text-center" data-font="Marck Script">
+              <div class="font-marck text-2xl text-[#1e3a8a] truncate">Подпись</div>
+            </button>
+            <button class="sig-font-btn p-2.5 rounded-xl border border-black/[0.12] text-center" data-font="Georgia">
+              <div class="italic font-serif text-lg text-[#1e3a8a] truncate">Подпись</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Таб 3: Загрузить фото -->
+        <div id="sigTabUpload" class="hidden space-y-3">
+          <label class="block rounded-2xl border-2 border-dashed border-black/[0.16] hover:border-[#0071E3] p-5 text-center cursor-pointer transition">
+            <input id="sigUploadInput" type="file" accept=".png,.jpg,.jpeg,.webp" class="hidden" />
+            <p class="text-sm font-semibold text-[#1D1D1F]">Нажмите, чтобы выбрать фото подписи или печати</p>
+            <p class="text-xs text-[#6E6E73] mt-1">Можно сфотографировать подпись на белом листе бумаги</p>
+          </label>
+          <label class="flex items-center gap-2 text-xs font-medium text-[#424245] cursor-pointer select-none">
+            <input id="sigRemoveWhiteBg" type="checkbox" checked class="rounded accent-[#0071E3] w-4 h-4" />
+            Автоматически убрать белый фон листа
+          </label>
+          <div id="sigUploadPreviewWrap" class="hidden rounded-2xl border border-black/[0.10] p-3 bg-[repeating-conic-gradient(#ececf0_0%_25%,white_0%_50%)_50%/16px_16px] flex justify-center">
+            <img id="sigUploadPreview" class="max-h-28 object-contain" alt="Предпросмотр" />
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 bg-[#FAFAFC] border-t border-black/[0.06] flex justify-end gap-2">
+        <button data-close-modal="modalSignature" class="px-4 py-2.5 rounded-xl text-sm font-medium text-[#424245] hover:bg-black/[0.06]">Отмена</button>
+        <button id="btnSigInsert" class="px-6 py-2.5 rounded-xl bg-[#0071E3] hover:bg-[#0077ED] text-white text-sm font-semibold shadow-sm transition">Поставить на документ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       МОДАЛЬНОЕ ОКНО: ДИАГНОСТИКА (UNIT-ТЕСТЫ ЯДРА)
+       ===================================================================== -->
+  <div id="modalDiagnostics" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-2xl border border-black/[0.08] w-full max-w-lg overflow-hidden animate-fade-up">
+      <div class="px-6 py-4 border-b border-black/[0.06] flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base text-[#1D1D1F]">Проверка ядра DocEngine</h3>
+          <p id="diagSummary" class="text-xs text-[#6E6E73] mt-0.5">Запуск тестов…</p>
+        </div>
+        <button data-close-modal="modalDiagnostics" class="p-1.5 rounded-xl hover:bg-[#F5F5F7] text-[#6E6E73]">✕</button>
+      </div>
+      <div id="diagResultsList" class="p-5 max-h-80 overflow-y-auto space-y-2 text-xs"></div>
+      <div class="px-6 py-3.5 bg-[#FAFAFC] border-t border-black/[0.06] flex justify-end">
+        <button data-close-modal="modalDiagnostics" class="px-4 py-2 rounded-xl bg-[#1D1D1F] text-white text-xs font-semibold">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Уведомления (Toast) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    'use strict';
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    /* =======================================================================
+       1. ЧИСТОЕ ДОМЕННОЕ ЯДРО (DocEngine) — БЕЗ ЗАВИСИМОСТЕЙ ОТ DOM
+       ======================================================================= */
+    const DocEngine = (() => {
+      const ALLOWED_EXTENSIONS = ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'docx', 'txt'];
+      const MAX_FILE_SIZE_BYTES = 80 * 1024 * 1024;
+
+      function uid(prefix = 'id') {
+        return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      }
+
+      function createInitialState() {
+        return {
+          title: 'Документ',
+          mode: 'landing', // 'landing' | 'pdf'
+          pages: [],
+          activePageId: null,
+          selectedAnnotationId: null,
+          activeTool: 'edit-text',
+          savedSignatures: [],
+          dirty: false,
+          history: { past: [], future: [] }
+        };
+      }
+
+      function validateFile(file) {
+        if (!file || typeof file.name !== 'string') {
+          return { ok: false, error: 'Некорректный файл' };
+        }
+        const parts = file.name.toLowerCase().split('.');
+        const ext = parts.length > 1 ? parts.pop() : '';
+        if (!ALLOWED_EXTENSIONS.includes(ext)) {
+          return { ok: false, error: `Формат .${ext || '?'} не поддерживается` };
+        }
+        if (typeof file.size === 'number' && file.size > MAX_FILE_SIZE_BYTES) {
+          return { ok: false, error: 'Файл больше 80 МБ' };
+        }
+        return { ok: true, ext };
+      }
+
+      function sanitizeFilename(name) {
+        const cleaned = String(name || 'Документ').replace(/[\\/:*?"<>|]+/g, '_').trim();
+        return cleaned || 'Документ';
+      }
+
+      function getEffectivePageSize(page) {
+        const rot = ((page.rotation || 0) % 360 + 360) % 360;
+        if (rot === 90 || rot === 270) {
+          return { width: page.height, height: page.width };
+        }
+        return { width: page.width, height: page.height };
+      }
+
+      function canFastCopyPdfPage(page) {
+        return Boolean(
+          page &&
+          page.sourceType === 'pdf' &&
+          ((page.rotation || 0) % 360) === 0 &&
+          ((page.baseRotation || 0) % 360) === 0 &&
+          !page.hasNonZeroOffset
+        );
+      }
+
+      function clampRect(rect, maxW, maxH) {
+        const w = Math.max(10, Math.min(rect.w, maxW));
+        const h = Math.max(10, Math.min(rect.h, maxH));
+        const x = Math.max(0, Math.min(rect.x, maxW - w));
+        const y = Math.max(0, Math.min(rect.y, maxH - h));
+        return { x, y, w, h };
+      }
+
+      /**
+       * Поворот прямоугольника на 90° по часовой стрелке внутри страницы (oldW x oldH)
+       */
+      function rotateRect90CW(rect, oldW, oldH) {
+        return {
+          x: oldH - (rect.y + rect.h),
+          y: rect.x,
+          w: rect.h,
+          h: rect.w
+        };
+      }
+
+      /**
+       * Склейка разрозненных фрагментов текста из PDF.js в цельные строки/фразы
+       */
+      function mergeTextItemsIntoLines(rawItems) {
+        if (!Array.isArray(rawItems) || rawItems.length === 0) return [];
+        const sorted = [...rawItems].sort((a, b) => {
+          const dy = Math.abs(a.y - b.y);
+          const tol = Math.max(a.fontSize || 12, b.fontSize || 12) * 0.45;
+          if (dy <= tol) return a.x - b.x;
+          return a.y - b.y;
+        });
+
+        const merged = [];
+        for (const item of sorted) {
+          const prev = merged[merged.length - 1];
+          if (prev) {
+            const avgFont = ((prev.fontSize || 12) + (item.fontSize || 12)) / 2;
+            const sameLine = Math.abs(prev.y - item.y) <= avgFont * 0.45;
+            const gap = item.x - (prev.x + prev.w);
+            const closeEnough = gap >= -avgFont * 0.5 && gap <= avgFont * 1.4;
+            if (sameLine && closeEnough) {
+              const needsSpace = gap > avgFont * 0.18 && !prev.str.endsWith(' ') && !item.str.startsWith(' ');
+              const newRight = Math.max(prev.x + prev.w, item.x + item.w);
+              const newTop = Math.min(prev.y, item.y);
+              const newBottom = Math.max(prev.y + prev.h, item.y + item.h);
+              prev.str = prev.str + (needsSpace ? ' ' : '') + item.str;
+              prev.x = Math.min(prev.x, item.x);
+              prev.y = newTop;
+              prev.w = newRight - prev.x;
+              prev.h = newBottom - newTop;
+              prev.fontSize = Math.max(prev.fontSize, item.fontSize);
+              continue;
+            }
+          }
+          merged.push({ ...item });
+        }
+        return merged;
+      }
+
+      function rgbToHex(r, g, b) {
+        const toHex = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+      }
+
+      /**
+       * Определение цвета бумаги по внешнему контуру вокруг выделенной области (для сканов)
+       */
+      function estimatePaperColor(rgbaData, imgW, imgH, rect) {
+        if (!rgbaData || imgW <= 0 || imgH <= 0) return '#ffffff';
+        const samples = [];
+        const pad = 3;
+        const left = Math.max(0, Math.floor(rect.x - pad));
+        const right = Math.min(imgW - 1, Math.ceil(rect.x + rect.w + pad));
+        const top = Math.max(0, Math.floor(rect.y - pad));
+        const bottom = Math.min(imgH - 1, Math.ceil(rect.y + rect.h + pad));
+
+        const addPx = (px, py) => {
+          const idx = (py * imgW + px) * 4;
+          if (idx < 0 || idx + 3 >= rgbaData.length) return;
+          if (rgbaData[idx + 3] < 20) return;
+          const r = rgbaData[idx], g = rgbaData[idx + 1], b = rgbaData[idx + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          samples.push({ r, g, b, lum });
+        };
+
+        const stepX = Math.max(1, Math.floor((right - left) / 24));
+        const stepY = Math.max(1, Math.floor((bottom - top) / 16));
+        for (let x = left; x <= right; x += stepX) {
+          addPx(x, top);
+          addPx(x, bottom);
+        }
+        for (let y = top; y <= bottom; y += stepY) {
+          addPx(left, y);
+          addPx(right, y);
+        }
+
+        if (samples.length === 0) return '#ffffff';
+        // Берём светлые пиксели (игнорируем тёмные линии таблиц и соседние буквы)
+        const bright = samples.filter(s => s.lum >= 145);
+        const pool = bright.length >= 3 ? bright : samples;
+        pool.sort((a, b) => a.lum - b.lum);
+        // Берём верхнюю половину по яркости (медиана чистой бумаги)
+        const start = Math.floor(pool.length * 0.4);
+        let rSum = 0, gSum = 0, bSum = 0, count = 0;
+        for (let i = start; i < pool.length; i++) {
+          rSum += pool[i].r;
+          gSum += pool[i].g;
+          bSum += pool[i].b;
+          count++;
+        }
+        return count > 0 ? rgbToHex(rSum / count, gSum / count, bSum / count) : '#ffffff';
+      }
+
+      function clonePages(pages) {
+        return JSON.parse(JSON.stringify(pages));
+      }
+
+      function pushHistory(state) {
+        const snapshot = {
+          pages: clonePages(state.pages),
+          activePageId: state.activePageId,
+          selectedAnnotationId: state.selectedAnnotationId
+        };
+        return {
+          ...state,
+          dirty: true,
+          history: { past: [...state.history.past.slice(-29), snapshot], future: [] }
+        };
+      }
+
+      function undo(state) {
+        if (state.history.past.length === 0) return state;
+        const previous = state.history.past[state.history.past.length - 1];
+        const current = {
+          pages: clonePages(state.pages),
+          activePageId: state.activePageId,
+          selectedAnnotationId: state.selectedAnnotationId
+        };
+        return {
+          ...state,
+          pages: clonePages(previous.pages),
+          activePageId: previous.activePageId,
+          selectedAnnotationId: previous.selectedAnnotationId,
+          history: {
+            past: state.history.past.slice(0, -1),
+            future: [current, ...state.history.future.slice(0, 29)]
+          }
+        };
+      }
+
+      function redo(state) {
+        if (state.history.future.length === 0) return state;
+        const next = state.history.future[0];
+        const current = {
+          pages: clonePages(state.pages),
+          activePageId: state.activePageId,
+          selectedAnnotationId: state.selectedAnnotationId
+        };
+        return {
+          ...state,
+          pages: clonePages(next.pages),
+          activePageId: next.activePageId,
+          selectedAnnotationId: next.selectedAnnotationId,
+          history: {
+            past: [...state.history.past.slice(-29), current],
+            future: state.history.future.slice(1)
+          }
+        };
+      }
+
+      function addAnnotation(state, pageId, annotation, recordHistory = true) {
+        const base = recordHistory ? pushHistory(state) : state;
+        const ann = { id: uid('ann'), opacity: 1, ...annotation };
+        const pages = base.pages.map(p =>
+          p.id === pageId ? { ...p, annotations: [...p.annotations, ann] } : p
+        );
+        return { ...base, pages, selectedAnnotationId: ann.id, dirty: true };
+      }
+
+      /**
+       * Атомарная правка текста (с фоном цвета бумаги и защитой от просвечивания старого слова)
+       */
+      function createTextEditAnnotation(state, pageId, rect, initialText, fontSize, fillColor, bold = false) {
+        const pad = 2;
+        const x = Math.max(0, rect.x - pad);
+        const y = Math.max(0, rect.y - pad);
+        const w = Math.max(rect.w + pad * 2, 48);
+        const h = Math.max(rect.h + pad * 2, 22);
+        const ann = {
+          type: 'text',
+          x,
+          y,
+          w,
+          h,
+          minW: w,
+          minH: h,
+          text: initialText || '',
+          fontSize: Math.max(10, Math.min(48, Math.round(fontSize || 15))),
+          fontFamily: 'Inter, sans-serif',
+          color: '#111827',
+          bold: Boolean(bold),
+          fill: fillColor || '#ffffff',
+          opacity: 1
+        };
+        const nextState = addAnnotation(state, pageId, ann, true);
+        return { state: nextState, createdId: nextState.selectedAnnotationId };
+      }
+
+      function updateAnnotation(state, pageId, annId, patch, recordHistory = false) {
+        const base = recordHistory ? pushHistory(state) : state;
+        const pages = base.pages.map(p => {
+          if (p.id !== pageId) return p;
+          return {
+            ...p,
+            annotations: p.annotations.map(a => (a.id === annId ? { ...a, ...patch } : a))
+          };
+        });
+        return { ...base, pages, dirty: true };
+      }
+
+      function deleteAnnotation(state, pageId, annId) {
+        const base = pushHistory(state);
+        const pages = base.pages.map(p =>
+          p.id === pageId ? { ...p, annotations: p.annotations.filter(a => a.id !== annId) } : p
+        );
+        const selectedAnnotationId = state.selectedAnnotationId === annId ? null : state.selectedAnnotationId;
+        return { ...base, pages, selectedAnnotationId };
+      }
+
+      function rotatePage(state, pageId, deltaDeg = 90) {
+        const base = pushHistory(state);
+        const steps = (((deltaDeg / 90) % 4) + 4) % 4;
+        const pages = base.pages.map(p => {
+          if (p.id !== pageId) return p;
+          let curW = getEffectivePageSize(p).width;
+          let curH = getEffectivePageSize(p).height;
+          let nextAnns = p.annotations;
+          let nextExtracted = p.extractedTextItems;
+
+          for (let s = 0; s < steps; s++) {
+            nextAnns = nextAnns.map(a => {
+              const r = rotateRect90CW({ x: a.x, y: a.y, w: a.w, h: a.h }, curW, curH);
+              return { ...a, x: r.x, y: r.y, w: r.w, h: r.h };
+            });
+            if (p.sourceType !== 'pdf' && Array.isArray(nextExtracted)) {
+              nextExtracted = nextExtracted.map(it => {
+                const r = rotateRect90CW({ x: it.x, y: it.y, w: it.w, h: it.h }, curW, curH);
+                return { ...it, x: r.x, y: r.y, w: r.w, h: r.h };
+              });
+            }
+            const tmp = curW; curW = curH; curH = tmp;
+          }
+          return {
+            ...p,
+            rotation: ((p.rotation || 0) + deltaDeg + 360) % 360,
+            annotations: nextAnns,
+            extractedTextItems: nextExtracted
+          };
+        });
+        return { ...base, pages };
+      }
+
+      function reorderPage(state, fromIndex, toIndex) {
+        if (
+          fromIndex === toIndex ||
+          fromIndex < 0 || toIndex < 0 ||
+          fromIndex >= state.pages.length || toIndex >= state.pages.length
+        ) {
+          return state;
+        }
+        const base = pushHistory(state);
+        const pages = [...base.pages];
+        const [moved] = pages.splice(fromIndex, 1);
+        pages.splice(toIndex, 0, moved);
+        return { ...base, pages };
+      }
+
+      function deletePage(state, pageId) {
+        if (state.pages.length <= 1) return state;
+        const idx = state.pages.findIndex(p => p.id === pageId);
+        if (idx === -1) return state;
+        const base = pushHistory(state);
+        const pages = base.pages.filter(p => p.id !== pageId);
+        const nextActive = pages[Math.min(idx, pages.length - 1)]?.id || null;
+        return { ...base, pages, activePageId: nextActive, selectedAnnotationId: null };
+      }
+
+      function getAnnotationBounds(ann) {
+        return { x: ann.x, y: ann.y, w: ann.w || 40, h: ann.h || 20 };
+      }
+
+      /**
+       * Единый чистый рендерер аннотаций (для экрана И для экспорта PDF)
+       */
+      function renderAnnotationsToContext(ctx, annotations, options = {}) {
+        const { imageCache = {}, selectedId = null, showSelection = false } = options;
+
+        for (const ann of annotations) {
+          ctx.save();
+          ctx.globalAlpha = typeof ann.opacity === 'number' ? ann.opacity : 1;
+
+          if (ann.type === 'whiteout') {
+            ctx.fillStyle = ann.fill || '#ffffff';
+            ctx.fillRect(ann.x, ann.y, ann.w, ann.h);
+          } else if (ann.type === 'text') {
+            const fontSize = ann.fontSize || 15;
+            const fontSpec = `${ann.bold ? '700 ' : '400 '}${fontSize}px ${ann.fontFamily || 'Inter, sans-serif'}`;
+            ctx.font = fontSpec;
+            const lines = String(ann.text || '').split('\n');
+            const lineHeight = fontSize * 1.28;
+
+            let maxLineW = 0;
+            for (const line of lines) {
+              const m = ctx.measureText(line).width;
+              if (m > maxLineW) maxLineW = m;
+            }
+            const drawW = Math.max(ann.w, ann.minW || 0, maxLineW + 10);
+            const drawH = Math.max(ann.h, ann.minH || 0, lines.length * lineHeight + 6);
+
+            if (ann.fill) {
+              ctx.fillStyle = ann.fill;
+              ctx.fillRect(ann.x, ann.y, drawW, drawH);
+            }
+            ctx.fillStyle = ann.color || '#111827';
+            ctx.textBaseline = 'top';
+            lines.forEach((line, idx) => {
+              ctx.fillText(line, ann.x + 3, ann.y + 3 + idx * lineHeight);
+            });
+          } else if (ann.type === 'signature' || ann.type === 'image') {
+            const img = imageCache[ann.src];
+            if (img && img.complete && img.naturalWidth > 0) {
+              ctx.drawImage(img, ann.x, ann.y, ann.w, ann.h);
+            }
+          }
+
+          if (showSelection && ann.id === selectedId) {
+            ctx.globalAlpha = 1;
+            const b = getAnnotationBounds(ann);
+            ctx.strokeStyle = '#0071E3';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 3]);
+            ctx.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+            ctx.setLineDash([]);
+
+            const handles = [
+              { x: b.x - 2, y: b.y - 2 },
+              { x: b.x + b.w + 2, y: b.y - 2 },
+              { x: b.x - 2, y: b.y + b.h + 2 },
+              { x: b.x + b.w + 2, y: b.y + b.h + 2 }
+            ];
+            for (const h of handles) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.strokeStyle = '#0071E3';
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.arc(h.x, h.y, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+
+          ctx.restore();
+        }
+      }
+
+      return {
+        uid,
+        createInitialState,
+        validateFile,
+        sanitizeFilename,
+        getEffectivePageSize,
+        canFastCopyPdfPage,
+        clampRect,
+        rotateRect90CW,
+        mergeTextItemsIntoLines,
+        estimatePaperColor,
+        pushHistory,
+        undo,
+        redo,
+        addAnnotation,
+        createTextEditAnnotation,
+        updateAnnotation,
+        deleteAnnotation,
+        rotatePage,
+        reorderPage,
+        deletePage,
+        getAnnotationBounds,
+        renderAnnotationsToContext
+      };
+    })();
+
+    /* =======================================================================
+       2. ВСТРОЕННЫЕ МОДУЛЬНЫЕ ТЕСТЫ (SelfTests)
+       ======================================================================= */
+    const SelfTests = (() => {
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || 'Проверка не пройдена');
+      }
+
+      function runAll() {
+        const tests = [
+          {
+            name: 'validateFile: проверка форматов и лимита 80 МБ',
+            fn: () => {
+              assert(DocEngine.validateFile({ name: 'scan.PDF', size: 2048 }).ok === true);
+              assert(DocEngine.validateFile({ name: 'photo.jpg', size: 1024 }).ok === true);
+              assert(DocEngine.validateFile({ name: 'letter.docx', size: 1024 }).ok === true);
+              assert(DocEngine.validateFile({ name: 'script.exe', size: 500 }).ok === false);
+              assert(DocEngine.validateFile({ name: 'big.pdf', size: 90 * 1024 * 1024 }).ok === false);
+            }
+          },
+          {
+            name: 'mergeTextItemsIntoLines: склейка разорванных фрагментов строки',
+            fn: () => {
+              const items = [
+                { str: 'Договор', x: 50, y: 100, w: 60, h: 16, fontSize: 14 },
+                { str: '№ 42', x: 115, y: 101, w: 35, h: 16, fontSize: 14 },
+                { str: 'Вторая строка', x: 50, y: 130, w: 90, h: 16, fontSize: 14 }
+              ];
+              const merged = DocEngine.mergeTextItemsIntoLines(items);
+              assert(merged.length === 2, `Ожидалось 2 строки, получено ${merged.length}`);
+              assert(merged[0].str === 'Договор № 42', `Получено: ${merged[0].str}`);
+              assert(merged[1].str === 'Вторая строка');
+            }
+          },
+          {
+            name: 'estimatePaperColor: точное определение цвета бежевого скана при тёмном тексте внутри',
+            fn: () => {
+              const W = 40, H = 40;
+              const data = new Uint8ClampedArray(W * H * 4);
+              for (let y = 0; y < H; y++) {
+                for (let x = 0; x < W; x++) {
+                  const i = (y * W + x) * 4;
+                  const inside = x >= 10 && x <= 30 && y >= 10 && y <= 30;
+                  data[i] = inside ? 20 : 242;     // R
+                  data[i + 1] = inside ? 20 : 236; // G
+                  data[i + 2] = inside ? 20 : 220; // B
+                  data[i + 3] = 255;
+                }
+              }
+              const hex = DocEngine.estimatePaperColor(data, W, H, { x: 10, y: 10, w: 20, h: 20 });
+              assert(hex === '#f2ecdc', `Ожидалось #f2ecdc, получено ${hex}`);
+            }
+          },
+          {
+            name: 'createTextEditAnnotation + Undo: атомарность без «сиротских» белых пятен',
+            fn: () => {
+              let s = DocEngine.createInitialState();
+              s.pages = [{ id: 'p1', width: 595, height: 842, rotation: 0, baseRotation: 0, annotations: [] }];
+              const res = DocEngine.createTextEditAnnotation(s, 'p1', { x: 40, y: 50, w: 100, h: 18 }, 'Сумма', 14, '#f5f5f0');
+              s = res.state;
+              assert(s.pages[0].annotations.length === 1);
+              assert(s.pages[0].annotations[0].fill === '#f5f5f0');
+              s = DocEngine.undo(s);
+              assert(s.pages[0].annotations.length === 0);
+              s = DocEngine.redo(s);
+              assert(s.pages[0].annotations.length === 1);
+            }
+          },
+          {
+            name: 'rotateRect90CW: 4 поворота возвращают точные исходные координаты',
+            fn: () => {
+              let r = { x: 10, y: 20, w: 100, h: 30 };
+              let w = 600, h = 800;
+              for (let i = 0; i < 4; i++) {
+                r = DocEngine.rotateRect90CW(r, w, h);
+                const t = w; w = h; h = t;
+              }
+              assert(r.x === 10 && r.y === 20 && r.w === 100 && r.h === 30);
+            }
+          },
+          {
+            name: 'canFastCopyPdfPage: запрещает fast-copy для повёрнутых или смещённых PDF',
+            fn: () => {
+              assert(DocEngine.canFastCopyPdfPage({ sourceType: 'pdf', rotation: 0, baseRotation: 0, hasNonZeroOffset: false }) === true);
+              assert(DocEngine.canFastCopyPdfPage({ sourceType: 'pdf', rotation: 90, baseRotation: 0, hasNonZeroOffset: false }) === false);
+              assert(DocEngine.canFastCopyPdfPage({ sourceType: 'pdf', rotation: 0, baseRotation: 180, hasNonZeroOffset: false }) === false);
+              assert(DocEngine.canFastCopyPdfPage({ sourceType: 'pdf', rotation: 0, baseRotation: 0, hasNonZeroOffset: true }) === false);
+            }
+          },
+          {
+            name: 'deletePage и reorderPage: защита последней страницы и перестановка',
+            fn: () => {
+              let s = DocEngine.createInitialState();
+              s.pages = [
+                { id: 'p1', width: 595, height: 842, rotation: 0, annotations: [] },
+                { id: 'p2', width: 595, height: 842, rotation: 0, annotations: [] }
+              ];
+              s = DocEngine.reorderPage(s, 0, 1);
+              assert(s.pages[0].id === 'p2');
+              s = DocEngine.deletePage(s, 'p2');
+              assert(s.pages.length === 1);
+              s = DocEngine.deletePage(s, 'p1');
+              assert(s.pages.length === 1, 'Последняя страница не должна удаляться');
+            }
+          }
+        ];
+
+        return tests.map(t => {
+          try {
+            t.fn();
+            return { name: t.name, pass: true };
+          } catch (err) {
+            return { name: t.name, pass: false, error: err.message };
+          }
+        });
+      }
+
+      return { runAll };
+    })();
+
+    /* =======================================================================
+       3. КОНТРОЛЛЕР ПРИЛОЖЕНИЯ (UI, PDF.js, pdf-lib, Mammoth, Подписи)
+       ======================================================================= */
+    const App = (() => {
+      let state = DocEngine.createInitialState();
+      let zoom = 1;
+      const pdfFilesRegistry = {};
+      const imageCache = {};
+      const thumbCache = {};
+
+      let hoveredExtractedItem = null;
+      let pointerAction = null;
+      let dragPreviewRect = null;
+
+      // Состояние окна подписи
+      let sigActiveTab = 'draw';
+      let sigInkColor = '#1e3a8a';
+      let sigTypedFont = 'Caveat';
+      let sigUploadedDataUrl = null;
+      let sigDrawing = false;
+      let sigHasStrokes = false;
+
+      const $ = id => document.getElementById(id);
+
+      function init() {
+        loadSavedSignatures();
+        bindEvents();
+        renderAll();
+      }
+
+      function toast(message, type = 'info') {
+        const el = document.createElement('div');
+        const styles = {
+          error: 'bg-red-600 text-white',
+          success: 'bg-[#1D1D1F] text-white',
+          info: 'bg-white text-[#1D1D1F] border border-black/[0.12]'
+        };
+        el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-sm font-medium animate-fade-up ${styles[type] || styles.info}`;
+        el.textContent = message;
+        $('toastContainer').appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => el.remove(), 260);
+        }, 3200);
+      }
+
+      function loadSavedSignatures() {
+        try {
+          const raw = localStorage.getItem('docstudio_parents_sigs_v1');
+          if (raw) state.savedSignatures = JSON.parse(raw);
+        } catch (_) {
+          state.savedSignatures = [];
+        }
+      }
+
+      function saveSignatureAsset(dataUrl) {
+        if (!dataUrl) return;
+        const asset = { id: DocEngine.uid('sig'), dataUrl };
+        state.savedSignatures = [asset, ...state.savedSignatures.filter(s => s.dataUrl !== dataUrl)].slice(0, 6);
+        try {
+          localStorage.setItem('docstudio_parents_sigs_v1', JSON.stringify(state.savedSignatures));
+        } catch (_) {}
+      }
+
+      function ensureImageCached(src, onLoad) {
+        if (!src) return null;
+        if (imageCache[src]) {
+          if (imageCache[src].complete && onLoad) onLoad(imageCache[src]);
+          return imageCache[src];
+        }
+        const img = new Image();
+        img.onload = () => {
+          if (onLoad) onLoad(img);
+          renderOverlay();
+        };
+        img.src = src;
+        imageCache[src] = img;
+        return img;
+      }
+
+      function getActivePage() {
+        return state.pages.find(p => p.id === state.activePageId) || null;
+      }
+
+      /* ---------------------------------------------------------------------
+         ИМПОРТ ФАЙЛОВ (PDF, ФОТО, DOCX, TXT)
+         --------------------------------------------------------------------- */
+      async function handleFilesImport(fileList, appendToCurrent = false) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+
+        if (!appendToCurrent) {
+          state = DocEngine.createInitialState();
+          loadSavedSignatures();
+          state.title = files[0].name.replace(/\.[^.]+$/, '');
+        } else {
+          state = DocEngine.pushHistory(state);
+        }
+
+        let addedCount = 0;
+        for (const file of files) {
+          const check = DocEngine.validateFile(file);
+          if (!check.ok) {
+            toast(`${file.name}: ${check.error}`, 'error');
+            continue;
+          }
+          try {
+            if (check.ext === 'pdf') {
+              addedCount += await importPdfFile(file);
+            } else if (['png', 'jpg', 'jpeg', 'webp'].includes(check.ext)) {
+              await importImageFile(file);
+              addedCount += 1;
+            } else if (check.ext === 'docx' || check.ext === 'txt') {
+              addedCount += await importTextDocumentFile(file, check.ext);
+            }
+          } catch (err) {
+            console.error(err);
+            toast(`Не удалось открыть «${file.name}». Возможно, файл повреждён или защищён паролем.`, 'error');
+          }
+        }
+
+        if (addedCount > 0) {
+          state.mode = 'pdf';
+          state.activeTool = 'edit-text';
+          if (!state.activePageId && state.pages.length > 0) {
+            state.activePageId = state.pages[0].id;
+          }
+          toast(`Готово! Открыто страниц: ${addedCount}`, 'success');
+          renderAll();
+          fitZoomToViewport();
+        }
+      }
+
+      async function importPdfFile(file) {
+        const arrayBuffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(arrayBuffer);
+        const pdfFileId = DocEngine.uid('pdffile');
+        const pdfJsDoc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+        pdfFilesRegistry[pdfFileId] = { bytes, pdfJsDoc };
+
+        for (let i = 1; i <= pdfJsDoc.numPages; i++) {
+          const pdfPage = await pdfJsDoc.getPage(i);
+          const baseRotation = ((pdfPage.rotate || 0) % 360 + 360) % 360;
+          const view = pdfPage.view || [0, 0, 595, 842];
+          const hasNonZeroOffset = Math.abs(view[0]) > 1 || Math.abs(view[1]) > 1;
+          const viewport = pdfPage.getViewport({ scale: 1, rotation: baseRotation });
+          const extractedTextItems = await extractTextFromPdfPage(pdfPage, viewport);
+
+          state.pages.push({
+            id: DocEngine.uid('page'),
+            sourceType: 'pdf',
+            width: Math.round(viewport.width),
+            height: Math.round(viewport.height),
+            baseRotation,
+            rotation: 0,
+            hasNonZeroOffset,
+            pdfFileId,
+            pdfPageIndex: i - 1,
+            imageDataUrl: null,
+            extractedTextItems,
+            annotations: []
+          });
+        }
+        return pdfJsDoc.numPages;
+      }
+
+      async function extractTextFromPdfPage(pdfPage, viewport) {
+        try {
+          const content = await pdfPage.getTextContent();
+          const raw = [];
+          for (const item of content.items) {
+            const str = (item.str || '').trim();
+            if (!str) continue;
+            const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+            const fontSize = Math.hypot(tx[2], tx[3]) || 12;
+            const x = tx[4];
+            const y = tx[5] - fontSize * 0.85;
+            const w = Math.max((item.width || 0) * viewport.scale, fontSize * str.length * 0.52);
+            const h = fontSize * 1.22;
+            raw.push({ str, x, y, w, h, fontSize });
+          }
+          return DocEngine.mergeTextItemsIntoLines(raw);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function importImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 595;
+              const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+              const w = Math.round(img.naturalWidth * scale);
+              const h = Math.round(img.naturalHeight * scale);
+              imageCache[dataUrl] = img;
+              state.pages.push({
+                id: DocEngine.uid('page'),
+                sourceType: 'image',
+                width: w,
+                height: h,
+                baseRotation: 0,
+                rotation: 0,
+                hasNonZeroOffset: false,
+                pdfFileId: null,
+                pdfPageIndex: null,
+                imageDataUrl: dataUrl,
+                extractedTextItems: [],
+                annotations: []
+              });
+              resolve();
+            };
+            img.onerror = reject;
+            img.src = dataUrl;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function importTextDocumentFile(file, ext) {
+        let rawText = '';
+        if (ext === 'docx') {
+          const ab = await file.arrayBuffer();
+          const res = await mammoth.extractRawText({ arrayBuffer: ab });
+          rawText = res.value || '';
+        } else {
+          rawText = await file.text();
+        }
+
+        const pageW = 595, pageH = 842, margin = 56, fontSize = 13, lineH = 21;
+        const maxW = pageW - margin * 2;
+        const measureCanvas = document.createElement('canvas');
+        const mctx = measureCanvas.getContext('2d');
+        mctx.font = `${fontSize}px Inter, sans-serif`;
+
+        const pagesItems = [[]];
+        let y = margin;
+
+        const pushLine = text => {
+          if (y > pageH - margin) {
+            pagesItems.push([]);
+            y = margin;
+          }
+          if (text.trim()) {
+            const w = Math.max(40, Math.ceil(mctx.measureText(text).width));
+            pagesItems[pagesItems.length - 1].push({
+              str: text,
+              x: margin,
+              y,
+              w,
+              h: fontSize * 1.3,
+              fontSize,
+              bold: false
+            });
+          }
+          y += lineH;
+        };
+
+        for (const para of rawText.split(/\r?\n/)) {
+          if (!para.trim()) {
+            y += lineH * 0.6;
+            continue;
+          }
+          const words = para.split(/\s+/);
+          let line = '';
+          for (const word of words) {
+            const candidate = line ? `${line} ${word}` : word;
+            if (mctx.measureText(candidate).width > maxW && line) {
+              pushLine(line);
+              line = word;
+            } else {
+              line = candidate;
+            }
+          }
+          if (line) pushLine(line);
+        }
+
+        for (const items of pagesItems) {
+          state.pages.push({
+            id: DocEngine.uid('page'),
+            sourceType: 'virtual-text',
+            width: pageW,
+            height: pageH,
+            baseRotation: 0,
+            rotation: 0,
+            hasNonZeroOffset: false,
+            pdfFileId: null,
+            pdfPageIndex: null,
+            imageDataUrl: null,
+            extractedTextItems: items,
+            annotations: []
+          });
+        }
+        return pagesItems.length;
+      }
+
+      function loadDemoContract() {
+        state = DocEngine.createInitialState();
+        loadSavedSignatures();
+        state.title = 'Пример_договора';
+        state.mode = 'pdf';
+        state.activeTool = 'edit-text';
+
+        const demoItems = [
+          { str: 'ДОГОВОР ОКАЗАНИЯ УСЛУГ № 42/2026', x: 130, y: 65, w: 340, h: 24, fontSize: 17, bold: true },
+          { str: 'г. Москва', x: 60, y: 118, w: 80, h: 18, fontSize: 13 },
+          { str: '18 декабря 2026 г.', x: 410, y: 118, w: 130, h: 18, fontSize: 13 },
+          { str: 'ООО «Вектор Технологий», именуемое далее «Исполнитель»,', x: 60, y: 164, w: 465, h: 18, fontSize: 13 },
+          { str: 'и Иванов Александр Сергеевич, именуемый далее «Заказчик»,', x: 60, y: 190, w: 465, h: 18, fontSize: 13 },
+          { str: 'заключили настоящий Договор о нижеследующем:', x: 60, y: 216, w: 350, h: 18, fontSize: 13 },
+          { str: '1. СТОИМОСТЬ И СРОКИ', x: 60, y: 270, w: 220, h: 20, fontSize: 14, bold: true },
+          { str: '1.1. Общая стоимость работ составляет 45 000 рублей.', x: 60, y: 304, w: 380, h: 18, fontSize: 13 },
+          { str: '1.2. Срок выполнения: до 25 января 2027 года.', x: 60, y: 332, w: 340, h: 18, fontSize: 13 },
+          { str: '2. ПОДПИСИ СТОРОН', x: 60, y: 420, w: 190, h: 20, fontSize: 14, bold: true },
+          { str: 'Исполнитель: ___________________ / Смирнов А.В. /', x: 60, y: 474, w: 360, h: 18, fontSize: 13 },
+          { str: 'Заказчик: ______________________ / Иванов А.С. /', x: 60, y: 540, w: 360, h: 18, fontSize: 13 }
+        ];
+
+        const pageId = DocEngine.uid('page');
+        state.pages = [{
+          id: pageId,
+          sourceType: 'virtual-text',
+          width: 595,
+          height: 842,
+          baseRotation: 0,
+          rotation: 0,
+          hasNonZeroOffset: false,
+          pdfFileId: null,
+          pdfPageIndex: null,
+          imageDataUrl: null,
+          extractedTextItems: demoItems,
+          annotations: []
+        }];
+        state.activePageId = pageId;
+        renderAll();
+        fitZoomToViewport();
+        toast('Нажмите на любую строчку текста, чтобы исправить её!', 'success');
+      }
+
+      /* ---------------------------------------------------------------------
+         РЕНДЕРИНГ ИНТЕРФЕЙСА, МИНИАТЮР И ХОЛСТА
+         --------------------------------------------------------------------- */
+      function renderAll() {
+        const isEditor = state.mode === 'pdf';
+        $('viewLanding').classList.toggle('hidden', isEditor);
+        $('viewPdfStudio').classList.toggle('hidden', !isEditor);
+        $('headerDocTitleWrap').classList.toggle('hidden', !isEditor);
+        $('headerDocTitleWrap').classList.toggle('flex', isEditor);
+        $('btnOpenAnother').classList.toggle('hidden', !isEditor);
+
+        if (isEditor) {
+          $('headerDocTitle').value = state.title;
+          renderToolbarState();
+          renderPagesSidebar();
+          renderActivePageCanvas();
+          renderFloatingBar();
+        }
+      }
+
+      function renderToolbarState() {
+        document.querySelectorAll('#pdfToolBar .big-tool-btn[data-tool]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tool === state.activeTool);
+        });
+        $('btnUndo').disabled = state.history.past.length === 0;
+        $('btnRedo').disabled = state.history.future.length === 0;
+        $('zoomLabel').textContent = `${Math.round(zoom * 100)}%`;
+
+        const hints = {
+          'edit-text': 'Нажмите на текст, чтобы исправить — или обведите рамкой нужное место на скане',
+          'whiteout': 'Протяните рамку мышкой по месту, которое нужно аккуратно замазать'
+        };
+        $('toolHintText').textContent = hints[state.activeTool] || hints['edit-text'];
+
+        const overlay = $('pdfOverlayCanvas');
+        overlay.style.cursor = state.activeTool === 'whiteout' ? 'crosshair' : 'text';
+      }
+
+      function renderFloatingBar() {
+        const page = getActivePage();
+        const ann = page?.annotations.find(a => a.id === state.selectedAnnotationId) || null;
+        $('floatingBar').classList.toggle('hidden', !ann);
+        $('toolHintBanner').classList.toggle('hidden', Boolean(ann));
+        if (!ann) return;
+
+        const isText = ann.type === 'text';
+        $('floatTextControls').classList.toggle('hidden', !isText);
+        $('btnFloatEdit').classList.toggle('hidden', !isText);
+        if (isText) {
+          $('floatFontSizeLabel').textContent = ann.fontSize || 15;
+          $('btnFloatBold').classList.toggle('bg-[#0071E3]', Boolean(ann.bold));
+          $('btnFloatBold').classList.toggle('text-white', Boolean(ann.bold));
+        }
+      }
+
+      function renderPagesSidebar() {
+        const list = $('pagesList');
+        $('pageCountBadge').textContent = state.pages.length;
+        list.innerHTML = '';
+
+        state.pages.forEach((page, idx) => {
+          const isActive = page.id === state.activePageId;
+          const thumbKey = `${page.id}_${page.rotation}`;
+          const card = document.createElement('div');
+          card.className = `rounded-2xl p-2 border-2 transition cursor-pointer ${
+            isActive ? 'border-[#0071E3] bg-blue-50/50 shadow-sm' : 'border-black/[0.08] bg-[#FAFAFC] hover:border-black/[0.20]'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5 px-1">
+              <span class="text-xs font-bold ${isActive ? 'text-[#0071E3]' : 'text-[#1D1D1F]'}">Стр. ${idx + 1}</span>
+              <span class="text-[11px] text-[#6E6E73]">${page.annotations.length ? `правок: ${page.annotations.length}` : ''}</span>
+            </div>
+            <div data-thumb-slot="${thumbKey}" class="w-full h-28 bg-white rounded-xl border border-black/[0.08] flex items-center justify-center overflow-hidden mb-2">
+              <span class="text-[11px] text-[#86868B]">Загрузка…</span>
+            </div>
+            <div class="flex items-center justify-between gap-1">
+              <button data-act="up" class="px-1.5 py-1 rounded-lg hover:bg-black/[0.07] text-xs font-bold text-[#424245] disabled:opacity-25" title="Поднять выше" ${idx === 0 ? 'disabled' : ''}>↑</button>
+              <button data-act="down" class="px-1.5 py-1 rounded-lg hover:bg-black/[0.07] text-xs font-bold text-[#424245] disabled:opacity-25" title="Опустить ниже" ${idx === state.pages.length - 1 ? 'disabled' : ''}>↓</button>
+              <button data-act="rot" class="px-1.5 py-1 rounded-lg hover:bg-black/[0.07] text-xs font-bold text-[#424245]" title="Повернуть 90°">↻</button>
+              <button data-act="del" class="px-1.5 py-1 rounded-lg hover:bg-red-100 text-xs font-bold text-red-600 disabled:opacity-25" title="Удалить страницу" ${state.pages.length <= 1 ? 'disabled' : ''}>Удалить</button>
+            </div>
+          `;
+
+          card.addEventListener('click', async e => {
+            const btn = e.target.closest('button[data-act]');
+            if (btn) {
+              e.stopPropagation();
+              const act = btn.dataset.act;
+              if (act === 'up') state = DocEngine.reorderPage(state, idx, idx - 1);
+              if (act === 'down') state = DocEngine.reorderPage(state, idx, idx + 1);
+              if (act === 'rot') await rotatePageAndSync(page.id);
+              if (act === 'del') state = DocEngine.deletePage(state, page.id);
+              renderAll();
+              return;
+            }
+            state.activePageId = page.id;
+            state.selectedAnnotationId = null;
+            hideInlineTextEditor(true);
+            renderAll();
+          });
+
+          list.appendChild(card);
+          fillPageThumbnail(page, thumbKey, card.querySelector(`[data-thumb-slot="${thumbKey}"]`));
+        });
+      }
+
+      async function fillPageThumbnail(page, thumbKey, slotEl) {
+        if (!slotEl) return;
+        if (thumbCache[thumbKey]) {
+          slotEl.innerHTML = `<img src="${thumbCache[thumbKey]}" class="max-w-full max-h-full object-contain" alt="Миниатюра" />`;
+          return;
+        }
+        try {
+          const eff = DocEngine.getEffectivePageSize(page);
+          const scale = Math.min(130 / eff.width, 108 / eff.height);
+          const c = document.createElement('canvas');
+          c.width = Math.max(20, Math.round(eff.width * scale));
+          c.height = Math.max(20, Math.round(eff.height * scale));
+          const ctx = c.getContext('2d');
+          await renderPageBaseToCanvas(page, c, ctx, scale);
+          const url = c.toDataURL('image/jpeg', 0.72);
+          thumbCache[thumbKey] = url;
+          if (slotEl.isConnected) {
+            slotEl.innerHTML = `<img src="${url}" class="max-w-full max-h-full object-contain" alt="Миниатюра" />`;
+          }
+        } catch (_) {}
+      }
+
+      async function rotatePageAndSync(pageId) {
+        state = DocEngine.rotatePage(state, pageId, 90);
+        const page = state.pages.find(p => p.id === pageId);
+        if (page && page.sourceType === 'pdf' && pdfFilesRegistry[page.pdfFileId]) {
+          const pdfDoc = pdfFilesRegistry[page.pdfFileId].pdfJsDoc;
+          const pdfPage = await pdfDoc.getPage(page.pdfPageIndex + 1);
+          const totalRot = ((page.baseRotation || 0) + (page.rotation || 0)) % 360;
+          const vp = pdfPage.getViewport({ scale: 1, rotation: totalRot });
+          page.extractedTextItems = await extractTextFromPdfPage(pdfPage, vp);
+        }
+      }
+
+      async function renderPageBaseToCanvas(page, canvas, ctx, scale) {
+        const eff = DocEngine.getEffectivePageSize(page);
+        ctx.save();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        if (page.sourceType === 'pdf' && pdfFilesRegistry[page.pdfFileId]) {
+          const pdfDoc = pdfFilesRegistry[page.pdfFileId].pdfJsDoc;
+          const pdfPage = await pdfDoc.getPage(page.pdfPageIndex + 1);
+          const totalRot = ((page.baseRotation || 0) + (page.rotation || 0)) % 360;
+          const vp = pdfPage.getViewport({ scale, rotation: totalRot });
+          ctx.restore();
+          await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
+          return;
+        }
+
+        ctx.scale(scale, scale);
+        if (page.sourceType === 'image' && page.imageDataUrl) {
+          applyRotationTransform(ctx, page.width, page.height, page.rotation || 0);
+          const img = await loadImgAsync(page.imageDataUrl);
+          ctx.drawImage(img, 0, 0, page.width, page.height);
+        } else if (page.sourceType === 'virtual-text') {
+          renderVirtualTextBase(ctx, page);
+        }
+        ctx.restore();
+      }
+
+      function applyRotationTransform(ctx, origW, origH, rot) {
+        const r = ((rot || 0) % 360 + 360) % 360;
+        if (r === 90) {
+          ctx.translate(origH, 0);
+          ctx.rotate(Math.PI / 2);
+        } else if (r === 180) {
+          ctx.translate(origW, origH);
+          ctx.rotate(Math.PI);
+        } else if (r === 270) {
+          ctx.translate(0, origW);
+          ctx.rotate(-Math.PI / 2);
+        }
+      }
+
+      function renderVirtualTextBase(ctx, page) {
+        for (const item of page.extractedTextItems) {
+          ctx.font = `${item.bold ? '700 ' : '400 '}${item.fontSize}px Inter, sans-serif`;
+          ctx.fillStyle = '#1D1D1F';
+          ctx.textBaseline = 'top';
+          ctx.fillText(item.str, item.x, item.y);
+        }
+      }
+
+      async function renderActivePageCanvas() {
+        const page = getActivePage();
+        if (!page) return;
+
+        const eff = DocEngine.getEffectivePageSize(page);
+        const dpr = window.devicePixelRatio || 1;
+        const displayW = Math.round(eff.width * zoom);
+        const displayH = Math.round(eff.height * zoom);
+
+        const stage = $('pageStage');
+        stage.style.width = `${displayW}px`;
+        stage.style.height = `${displayH}px`;
+
+        const baseCanvas = $('pdfBaseCanvas');
+        baseCanvas.width = Math.round(displayW * dpr);
+        baseCanvas.height = Math.round(displayH * dpr);
+        baseCanvas.style.width = `${displayW}px`;
+        baseCanvas.style.height = `${displayH}px`;
+
+        const overlayCanvas = $('pdfOverlayCanvas');
+        overlayCanvas.width = Math.round(displayW * dpr);
+        overlayCanvas.height = Math.round(displayH * dpr);
+        overlayCanvas.style.width = `${displayW}px`;
+        overlayCanvas.style.height = `${displayH}px`;
+
+        const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
+        await renderPageBaseToCanvas(page, baseCanvas, ctx, zoom * dpr);
+        renderOverlay();
+      }
+
+      function renderOverlay() {
+        const page = getActivePage();
+        if (!page) return;
+
+        const overlayCanvas = $('pdfOverlayCanvas');
+        const ctx = overlayCanvas.getContext('2d');
+        const dpr = window.devicePixelRatio || 1;
+        ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+        ctx.save();
+        ctx.scale(dpr * zoom, dpr * zoom);
+
+        // Мягкая подсветка кликабельных строк текста в PDF
+        if (state.activeTool === 'edit-text' && page.extractedTextItems?.length) {
+          for (const item of page.extractedTextItems) {
+            const isHovered = hoveredExtractedItem === item;
+            ctx.fillStyle = isHovered ? 'rgba(0, 113, 227, 0.14)' : 'rgba(0, 113, 227, 0.03)';
+            ctx.strokeStyle = isHovered ? '#0071E3' : 'rgba(0, 113, 227, 0.22)';
+            ctx.lineWidth = isHovered ? 1.5 : 0.7;
+            ctx.fillRect(item.x - 1, item.y - 1, item.w + 2, item.h + 2);
+            ctx.strokeRect(item.x - 1, item.y - 1, item.w + 2, item.h + 2);
+          }
+        }
+
+        // Предпросмотр рамки выделения на скане
+        if (dragPreviewRect) {
+          ctx.fillStyle = 'rgba(0, 113, 227, 0.12)';
+          ctx.strokeStyle = '#0071E3';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 3]);
+          ctx.fillRect(dragPreviewRect.x, dragPreviewRect.y, dragPreviewRect.w, dragPreviewRect.h);
+          ctx.strokeRect(dragPreviewRect.x, dragPreviewRect.y, dragPreviewRect.w, dragPreviewRect.h);
+          ctx.setLineDash([]);
+        }
+
+        for (const ann of page.annotations) {
+          if ((ann.type === 'signature' || ann.type === 'image') && ann.src) {
+            ensureImageCached(ann.src);
+          }
+        }
+
+        DocEngine.renderAnnotationsToContext(ctx, page.annotations, {
+          imageCache,
+          selectedId: state.selectedAnnotationId,
+          showSelection: true
+        });
+
+        ctx.restore();
+      }
+
+      function sampleBasePaperColor(rectInPageCoords) {
+        try {
+          const baseCanvas = $('pdfBaseCanvas');
+          const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
+          const dpr = window.devicePixelRatio || 1;
+          const scale = zoom * dpr;
+          const imgData = ctx.getImageData(0, 0, baseCanvas.width, baseCanvas.height);
+          return DocEngine.estimatePaperColor(imgData.data, baseCanvas.width, baseCanvas.height, {
+            x: rectInPageCoords.x * scale,
+            y: rectInPageCoords.y * scale,
+            w: rectInPageCoords.w * scale,
+            h: rectInPageCoords.h * scale
+          });
+        } catch (_) {
+          return '#ffffff';
+        }
+      }
+
+      function fitZoomToViewport() {
+        const page = getActivePage();
+        if (!page) return;
+        const vp = $('canvasViewport');
+        const eff = DocEngine.getEffectivePageSize(page);
+        const availW = Math.max(320, vp.clientWidth - 72);
+        zoom = Math.max(0.5, Math.min(1.45, availW / eff.width));
+        renderToolbarState();
+        renderActivePageCanvas();
+      }
+
+      /* ---------------------------------------------------------------------
+         ВЗАИМОДЕЙСТВИЕ С ХОЛСТОМ (POINTER EVENTS — МЫШЬ И ТАЧ)
+         --------------------------------------------------------------------- */
+      function getCanvasPoint(e) {
+        const rect = $('pdfOverlayCanvas').getBoundingClientRect();
+        return {
+          x: (e.clientX - rect.left) / zoom,
+          y: (e.clientY - rect.top) / zoom
+        };
+      }
+
+      function hitTestHandle(pt, ann) {
+        if (!ann) return null;
+        const b = DocEngine.getAnnotationBounds(ann);
+        const handles = [
+          { id: 'nw', x: b.x - 2, y: b.y - 2 },
+          { id: 'ne', x: b.x + b.w + 2, y: b.y - 2 },
+          { id: 'sw', x: b.x - 2, y: b.y + b.h + 2 },
+          { id: 'se', x: b.x + b.w + 2, y: b.y + b.h + 2 }
+        ];
+        for (const h of handles) {
+          if (Math.hypot(pt.x - h.x, pt.y - h.y) <= 10) return h.id;
+        }
+        return null;
+      }
+
+      function hitTestAnnotation(pt, annotations) {
+        for (let i = annotations.length - 1; i >= 0; i--) {
+          const b = DocEngine.getAnnotationBounds(annotations[i]);
+          if (pt.x >= b.x - 4 && pt.x <= b.x + b.w + 4 && pt.y >= b.y - 4 && pt.y <= b.y + b.h + 4) {
+            return annotations[i];
+          }
+        }
+        return null;
+      }
+
+      function onOverlayPointerDown(e) {
+        if (e.button !== 0) return;
+        const page = getActivePage();
+        if (!page) return;
+        hideInlineTextEditor(true);
+
+        const overlay = $('pdfOverlayCanvas');
+        overlay.setPointerCapture(e.pointerId);
+        const pt = getCanvasPoint(e);
+
+        // 1. Проверка угловых маркеров выбранного объекта
+        const selectedAnn = page.annotations.find(a => a.id === state.selectedAnnotationId);
+        const handle = hitTestHandle(pt, selectedAnn);
+        if (handle && selectedAnn) {
+          state = DocEngine.pushHistory(state);
+          pointerAction = {
+            mode: 'resize',
+            handle,
+            annId: selectedAnn.id,
+            startX: pt.x,
+            startY: pt.y,
+            orig: { x: selectedAnn.x, y: selectedAnn.y, w: selectedAnn.w, h: selectedAnn.h }
+          };
+          return;
+        }
+
+        // 2. Попадание по существующей аннотации (двигать/править можно без смены режима)
+        const hit = hitTestAnnotation(pt, page.annotations);
+        if (hit && state.activeTool !== 'whiteout') {
+          const wasAlreadySelected = state.selectedAnnotationId === hit.id;
+          state.selectedAnnotationId = hit.id;
+          pointerAction = {
+            mode: 'move',
+            annId: hit.id,
+            wasAlreadySelected,
+            moved: false,
+            historyPushed: false,
+            startX: pt.x,
+            startY: pt.y,
+            orig: { x: hit.x, y: hit.y }
+          };
+          renderOverlay();
+          renderFloatingBar();
+          return;
+        }
+
+        // 3. Режим «Замазать»
+        if (state.activeTool === 'whiteout') {
+          state.selectedAnnotationId = null;
+          pointerAction = { mode: 'drag-whiteout', startX: pt.x, startY: pt.y };
+          dragPreviewRect = { x: pt.x, y: pt.y, w: 2, h: 2 };
+          renderOverlay();
+          renderFloatingBar();
+          return;
+        }
+
+        // 4. Режим «Исправить текст» (клик по тексту PDF ИЛИ обводка рамкой на скане)
+        state.selectedAnnotationId = null;
+        pointerAction = { mode: 'smart-edit', startX: pt.x, startY: pt.y };
+        dragPreviewRect = null;
+        renderOverlay();
+        renderFloatingBar();
+      }
+
+      function onOverlayPointerMove(e) {
+        const page = getActivePage();
+        if (!page) return;
+        const pt = getCanvasPoint(e);
+
+        if (!pointerAction) {
+          if (state.activeTool === 'edit-text') {
+            const found = page.extractedTextItems.find(it =>
+              pt.x >= it.x - 2 && pt.x <= it.x + it.w + 2 && pt.y >= it.y - 2 && pt.y <= it.y + it.h + 2
+            ) || null;
+            if (found !== hoveredExtractedItem) {
+              hoveredExtractedItem = found;
+              renderOverlay();
+            }
+          }
+          return;
+        }
+
+        const eff = DocEngine.getEffectivePageSize(page);
+
+        if (pointerAction.mode === 'move') {
+          const dx = pt.x - pointerAction.startX;
+          const dy = pt.y - pointerAction.startY;
+          if (!pointerAction.moved && Math.hypot(dx, dy) < 4) return;
+          if (!pointerAction.historyPushed) {
+            state = DocEngine.pushHistory(state);
+            pointerAction.historyPushed = true;
+          }
+          pointerAction.moved = true;
+          const ann = page.annotations.find(a => a.id === pointerAction.annId);
+          if (!ann) return;
+          const clamped = DocEngine.clampRect({ x: pointerAction.orig.x + dx, y: pointerAction.orig.y + dy, w: ann.w, h: ann.h }, eff.width, eff.height);
+          state = DocEngine.updateAnnotation(state, page.id, ann.id, { x: clamped.x, y: clamped.y });
+          renderOverlay();
+        } else if (pointerAction.mode === 'resize') {
+          const dx = pt.x - pointerAction.startX;
+          const dy = pt.y - pointerAction.startY;
+          let { x, y, w, h } = pointerAction.orig;
+          if (pointerAction.handle.includes('e')) w = Math.max(20, w + dx);
+          if (pointerAction.handle.includes('s')) h = Math.max(16, h + dy);
+          if (pointerAction.handle.includes('w')) { x += dx; w = Math.max(20, w - dx); }
+          if (pointerAction.handle.includes('n')) { y += dy; h = Math.max(16, h - dy); }
+          state = DocEngine.updateAnnotation(state, page.id, pointerAction.annId, { x, y, w, h });
+          renderOverlay();
+        } else if (pointerAction.mode === 'drag-whiteout' || pointerAction.mode === 'smart-edit') {
+          const dist = Math.hypot(pt.x - pointerAction.startX, pt.y - pointerAction.startY);
+          if (dist >= 6) {
+            dragPreviewRect = {
+              x: Math.min(pointerAction.startX, pt.x),
+              y: Math.min(pointerAction.startY, pt.y),
+              w: Math.max(10, Math.abs(pt.x - pointerAction.startX)),
+              h: Math.max(10, Math.abs(pt.y - pointerAction.startY))
+            };
+            renderOverlay();
+          }
+        }
+      }
+
+      function onOverlayPointerUp(e) {
+        if (!pointerAction) return;
+        const action = pointerAction;
+        const preview = dragPreviewRect;
+        pointerAction = null;
+        dragPreviewRect = null;
+
+        const page = getActivePage();
+        if (!page) return;
+        const pt = getCanvasPoint(e);
+
+        if (action.mode === 'move') {
+          if (!action.moved && action.wasAlreadySelected) {
+            const ann = page.annotations.find(a => a.id === action.annId);
+            if (ann && ann.type === 'text') openInlineTextEditor(ann);
+          }
+          renderToolbarState();
+          renderFloatingBar();
+          renderOverlay();
+          return;
+        }
+
+        if (action.mode === 'drag-whiteout') {
+          if (preview && preview.w >= 10 && preview.h >= 8) {
+            const paperColor = sampleBasePaperColor(preview);
+            state = DocEngine.addAnnotation(state, page.id, {
+              type: 'whiteout',
+              x: preview.x,
+              y: preview.y,
+              w: preview.w,
+              h: preview.h,
+              fill: paperColor,
+              opacity: 1
+            });
+            renderAll();
+          } else {
+            renderOverlay();
+          }
+          return;
+        }
+
+        if (action.mode === 'smart-edit') {
+          // Вариант А: Родитель обвёл рамкой место на скане/документе
+          if (preview && preview.w >= 14 && preview.h >= 10) {
+            const paperColor = sampleBasePaperColor(preview);
+            const autoFontSize = Math.max(11, Math.min(34, Math.round(preview.h * 0.72)));
+            const res = DocEngine.createTextEditAnnotation(state, page.id, preview, '', autoFontSize, paperColor, false);
+            state = res.state;
+            renderAll();
+            const created = getActivePage().annotations.find(a => a.id === res.createdId);
+            if (created) openInlineTextEditor(created);
+            return;
+          }
+
+          // Вариант Б: Клик по существующему цифровому тексту PDF
+          const found = page.extractedTextItems.find(it =>
+            pt.x >= it.x - 3 && pt.x <= it.x + it.w + 3 && pt.y >= it.y - 3 && pt.y <= it.y + it.h + 3
+          );
+          if (found) {
+            const paperColor = sampleBasePaperColor(found);
+            const res = DocEngine.createTextEditAnnotation(state, page.id, found, found.str, found.fontSize, paperColor, found.bold);
+            state = res.state;
+            renderAll();
+            const created = getActivePage().annotations.find(a => a.id === res.createdId);
+            if (created) openInlineTextEditor(created);
+            return;
+          }
+
+          // Вариант В: Клик по пустому месту — просто добавить новый текст
+          state = DocEngine.addAnnotation(state, page.id, {
+            type: 'text',
+            x: pt.x,
+            y: pt.y,
+            w: 170,
+            h: 26,
+            text: '',
+            fontSize: 15,
+            fontFamily: 'Inter, sans-serif',
+            color: '#111827',
+            bold: false,
+            fill: '',
+            opacity: 1
+          });
+          renderAll();
+          const created = getActivePage().annotations.find(a => a.id === state.selectedAnnotationId);
+          if (created) openInlineTextEditor(created);
+        }
+      }
+
+      function openInlineTextEditor(ann) {
+        const ed = $('inlineTextEditor');
+        ed.value = ann.text || '';
+        ed.style.left = `${ann.x * zoom}px`;
+        ed.style.top = `${ann.y * zoom}px`;
+        ed.style.width = `${Math.max(130, ann.w * zoom)}px`;
+        ed.style.height = `${Math.max(30, ann.h * zoom)}px`;
+        ed.style.fontSize = `${(ann.fontSize || 15) * zoom}px`;
+        ed.style.fontWeight = ann.bold ? '700' : '400';
+        ed.style.color = ann.color || '#111827';
+        ed.style.backgroundColor = ann.fill || '#FFFFFF';
+        ed.dataset.annId = ann.id;
+        ed.classList.remove('hidden');
+        ed.focus();
+        ed.select();
+      }
+
+      function hideInlineTextEditor(commit = true) {
+        const ed = $('inlineTextEditor');
+        if (ed.classList.contains('hidden')) return;
+        const page = getActivePage();
+        const annId = ed.dataset.annId;
+        ed.classList.add('hidden');
+        if (commit && page && annId) {
+          const ann = page.annotations.find(a => a.id === annId);
+          const val = ed.value;
+          // Если это был новый пустой текст без заливки — не оставляем невидимый мусор
+          if (ann && !val.trim() && !ann.fill) {
+            state = DocEngine.deleteAnnotation(state, page.id, annId);
+          } else if (ann) {
+            state = DocEngine.updateAnnotation(state, page.id, annId, { text: val });
+          }
+        }
+        renderOverlay();
+        renderFloatingBar();
+        renderPagesSidebar();
+      }
+
+      /* ---------------------------------------------------------------------
+         ПОДПИСЬ И ПЕЧАТЬ (С АВТООБРЕЗКОЙ ПУСТЫХ ПОЛЕЙ)
+         --------------------------------------------------------------------- */
+      function openSignatureModal() {
+        $('modalSignature').classList.remove('hidden');
+        renderSavedSignaturesList();
+      }
+
+      function renderSavedSignaturesList() {
+        const wrap = $('savedSignaturesWrap');
+        const list = $('savedSignaturesList');
+        wrap.classList.toggle('hidden', state.savedSignatures.length === 0);
+        list.innerHTML = '';
+        for (const sig of state.savedSignatures) {
+          const btn = document.createElement('button');
+          btn.className = 'shrink-0 h-16 px-3 rounded-2xl border-2 border-black/[0.10] hover:border-[#0071E3] bg-white flex items-center justify-center transition';
+          btn.innerHTML = `<img src="${sig.dataUrl}" class="max-h-12 max-w-[130px] object-contain" alt="Сохранённая подпись" />`;
+          btn.addEventListener('click', () => {
+            insertSignatureDataUrl(sig.dataUrl);
+            $('modalSignature').classList.add('hidden');
+          });
+          list.appendChild(btn);
+        }
+      }
+
+      function trimTransparentCanvas(sourceCanvas) {
+        const w = sourceCanvas.width, h = sourceCanvas.height;
+        const ctx = sourceCanvas.getContext('2d');
+        const data = ctx.getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (data[(y * w + x) * 4 + 3] > 10) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX < minX) return null;
+        const pad = 8;
+        const sx = Math.max(0, minX - pad);
+        const sy = Math.max(0, minY - pad);
+        const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
+        const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+        const out = document.createElement('canvas');
+        out.width = sw;
+        out.height = sh;
+        out.getContext('2d').drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        return out.toDataURL('image/png');
+      }
+
+      function generateSignatureFromActiveTab() {
+        if (sigActiveTab === 'draw') {
+          if (!sigHasStrokes) return null;
+          return trimTransparentCanvas($('sigDrawCanvas'));
+        }
+        if (sigActiveTab === 'type') {
+          const text = $('sigTypeInput').value.trim();
+          if (!text) return null;
+          const c = document.createElement('canvas');
+          c.width = 520;
+          c.height = 150;
+          const ctx = c.getContext('2d');
+          ctx.font = sigTypedFont === 'Georgia' ? 'italic 48px Georgia, serif' : `66px "${sigTypedFont}", cursive`;
+          ctx.fillStyle = sigInkColor;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, c.width / 2, c.height / 2);
+          return trimTransparentCanvas(c);
+        }
+        if (sigActiveTab === 'upload') {
+          return sigUploadedDataUrl;
+        }
+        return null;
+      }
+
+      function processUploadedStamp(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            if ($('sigRemoveWhiteBg').checked) {
+              const imgData = ctx.getImageData(0, 0, c.width, c.height);
+              const d = imgData.data;
+              for (let i = 0; i < d.length; i += 4) {
+                if (d[i] > 215 && d[i + 1] > 215 && d[i + 2] > 215) d[i + 3] = 0;
+              }
+              ctx.putImageData(imgData, 0, 0);
+            }
+            sigUploadedDataUrl = trimTransparentCanvas(c) || c.toDataURL('image/png');
+            $('sigUploadPreview').src = sigUploadedDataUrl;
+            $('sigUploadPreviewWrap').classList.remove('hidden');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function insertSignatureDataUrl(dataUrl) {
+        if (!dataUrl) {
+          toast('Сначала нарисуйте, напечатайте или выберите фото подписи', 'error');
+          return;
+        }
+        const page = getActivePage();
+        if (!page) return;
+        saveSignatureAsset(dataUrl);
+        ensureImageCached(dataUrl, img => {
+          const eff = DocEngine.getEffectivePageSize(page);
+          const targetW = 160;
+          const targetH = Math.max(36, Math.min(130, Math.round(targetW * (img.naturalHeight / Math.max(1, img.naturalWidth)))));
+          state = DocEngine.addAnnotation(state, page.id, {
+            type: 'signature',
+            x: Math.round((eff.width - targetW) / 2),
+            y: Math.round(eff.height * 0.65),
+            w: targetW,
+            h: targetH,
+            src: dataUrl,
+            opacity: 1
+          });
+          state.activeTool = 'edit-text';
+          renderAll();
+          toast('Подпись поставлена! Перетащите её мышкой в нужное место.', 'success');
+        });
+      }
+
+      /* ---------------------------------------------------------------------
+         ЭКСПОРТ В PDF (WYSIWYG — ТОЧНОЕ СОВПАДЕНИЕ С ЭКРАНОМ)
+         --------------------------------------------------------------------- */
+      async function exportPdf() {
+        if (!state.pages.length) return;
+        hideInlineTextEditor(true);
+        const btn = $('btnSavePdf');
+        const origText = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Сохранение…';
+
+        try {
+          const outPdf = await PDFLib.PDFDocument.create();
+          const loadedPdfLibs = {};
+
+          for (const page of state.pages) {
+            const eff = DocEngine.getEffectivePageSize(page);
+
+            // Загружаем все изображения аннотаций заранее
+            for (const ann of page.annotations) {
+              if ((ann.type === 'signature' || ann.type === 'image') && ann.src) {
+                await loadImgAsync(ann.src);
+              }
+            }
+
+            if (DocEngine.canFastCopyPdfPage(page) && pdfFilesRegistry[page.pdfFileId]) {
+              // Идеально ровный PDF без поворотов и смещений: сохраняем оригинальные векторы!
+              if (!loadedPdfLibs[page.pdfFileId]) {
+                loadedPdfLibs[page.pdfFileId] = await PDFLib.PDFDocument.load(pdfFilesRegistry[page.pdfFileId].bytes);
+              }
+              const [copied] = await outPdf.copyPages(loadedPdfLibs[page.pdfFileId], [page.pdfPageIndex]);
+              const targetPage = outPdf.addPage(copied);
+
+              if (page.annotations.length > 0) {
+                const annCanvas = document.createElement('canvas');
+                const hiScale = 2.5;
+                annCanvas.width = Math.round(eff.width * hiScale);
+                annCanvas.height = Math.round(eff.height * hiScale);
+                const actx = annCanvas.getContext('2d');
+                actx.scale(hiScale, hiScale);
+                DocEngine.renderAnnotationsToContext(actx, page.annotations, { imageCache, showSelection: false });
+                const annBytes = await canvasToPngBytes(annCanvas);
+                const annImg = await outPdf.embedPng(annBytes);
+                const { width: pw, height: ph } = targetPage.getSize();
+                targetPage.drawImage(annImg, { x: 0, y: 0, width: pw, height: ph });
+              }
+            } else {
+              // Повёрнутый, смещённый, отсканированный или фото-лист: гарантированный WYSIWYG-рендер
+              const scale = 2.1;
+              const fullCanvas = document.createElement('canvas');
+              fullCanvas.width = Math.round(eff.width * scale);
+              fullCanvas.height = Math.round(eff.height * scale);
+              const fctx = fullCanvas.getContext('2d');
+              await renderPageBaseToCanvas(page, fullCanvas, fctx, scale);
+
+              if (page.annotations.length > 0) {
+                fctx.save();
+                fctx.scale(scale, scale);
+                DocEngine.renderAnnotationsToContext(fctx, page.annotations, { imageCache, showSelection: false });
+                fctx.restore();
+              }
+
+              const pngBytes = await canvasToPngBytes(fullCanvas);
+              const embedded = await outPdf.embedPng(pngBytes);
+              const targetPage = outPdf.addPage([eff.width, eff.height]);
+              targetPage.drawImage(embedded, { x: 0, y: 0, width: eff.width, height: eff.height });
+            }
+          }
+
+          const pdfBytes = await outPdf.save();
+          const fileName = `${DocEngine.sanitizeFilename(state.title)}_готовый.pdf`;
+          downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), fileName);
+          state.dirty = false;
+          toast(`Файл «${fileName}» сохранён в Загрузки!`, 'success');
+        } catch (err) {
+          console.error(err);
+          toast('Не удалось сохранить PDF. Попробуйте ещё раз.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = origText;
+        }
+      }
+
+      function loadImgAsync(src) {
+        return new Promise((resolve, reject) => {
+          if (imageCache[src] && imageCache[src].complete && imageCache[src].naturalWidth > 0) {
+            return resolve(imageCache[src]);
+          }
+          const img = new Image();
+          img.onload = () => { imageCache[src] = img; resolve(img); };
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      function canvasToPngBytes(canvas) {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob(async blob => {
+            if (!blob) return reject(new Error('Ошибка создания PNG'));
+            const ab = await blob.arrayBuffer();
+            resolve(new Uint8Array(ab));
+          }, 'image/png');
+        });
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      /* ---------------------------------------------------------------------
+         ДИАГНОСТИКА (ЗАПУСК ТЕСТОВ)
+         --------------------------------------------------------------------- */
+      function runDiagnosticsModal() {
+        const results = SelfTests.runAll();
+        const passed = results.filter(r => r.pass).length;
+        $('diagSummary').textContent = `Пройдено: ${passed} из ${results.length}`;
+        const list = $('diagResultsList');
+        list.innerHTML = '';
+        for (const r of results) {
+          const row = document.createElement('div');
+          row.className = `p-3 rounded-xl border ${r.pass ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-red-50 border-red-200 text-red-900'}`;
+          row.innerHTML = `<div class="font-semibold">${r.pass ? '✓' : '✕'} ${r.name}</div>${r.error ? `<div class="mt-1 opacity-80">${r.error}</div>` : ''}`;
+          list.appendChild(row);
+        }
+        $('modalDiagnostics').classList.remove('hidden');
+      }
+
+      /* ---------------------------------------------------------------------
+         ПРИВЯЗКА ВСЕХ СОБЫТИЙ
+         --------------------------------------------------------------------- */
+      function bindEvents() {
+        // Выбор файлов
+        $('btnOpenFileLanding').addEventListener('click', e => { e.stopPropagation(); $('globalFileInput').click(); });
+        $('dropZone').addEventListener('click', () => $('globalFileInput').click());
+        $('btnOpenAnother').addEventListener('click', () => $('globalFileInput').click());
+        $('btnMergeAddFile').addEventListener('click', () => $('mergeFileInput').click());
+
+        $('globalFileInput').addEventListener('change', e => {
+          handleFilesImport(e.target.files, false);
+          e.target.value = '';
+        });
+        $('mergeFileInput').addEventListener('change', e => {
+          handleFilesImport(e.target.files, true);
+          e.target.value = '';
+        });
+
+        // Глобальный Drag & Drop по всему окну (чтобы браузер не уходил со страницы)
+        window.addEventListener('dragover', e => { e.preventDefault(); });
+        window.addEventListener('drop', e => {
+          e.preventDefault();
+          if (e.dataTransfer?.files?.length) {
+            handleFilesImport(e.dataTransfer.files, state.mode === 'pdf');
+          }
+        });
+
+        // Демо и возврат на главную
+        $('btnDemoContract').addEventListener('click', loadDemoContract);
+        $('btnLogoHome').addEventListener('click', () => {
+          if (state.mode === 'pdf' && state.dirty) {
+            if (!confirm('Вернуться на главную? Несохранённые правки будут потеряны.')) return;
+          }
+          state = DocEngine.createInitialState();
+          loadSavedSignatures();
+          renderAll();
+        });
+
+        // Название файла
+        $('headerDocTitle').addEventListener('input', e => { state.title = e.target.value; });
+
+        // Панель инструментов
+        document.querySelectorAll('#pdfToolBar .big-tool-btn[data-tool]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            hideInlineTextEditor(true);
+            const tool = btn.dataset.tool;
+            if (tool === 'signature') {
+              openSignatureModal();
+              return;
+            }
+            state.activeTool = tool;
+            state.selectedAnnotationId = null;
+            renderToolbarState();
+            renderFloatingBar();
+            renderOverlay();
+          });
+        });
+
+        $('btnRotateCurrent').addEventListener('click', async () => {
+          const page = getActivePage();
+          if (!page) return;
+          hideInlineTextEditor(true);
+          await rotatePageAndSync(page.id);
+          renderAll();
+          fitZoomToViewport();
+        });
+
+        $('btnUndo').addEventListener('click', () => {
+          hideInlineTextEditor(false);
+          state = DocEngine.undo(state);
+          renderAll();
+        });
+        $('btnRedo').addEventListener('click', () => {
+          hideInlineTextEditor(false);
+          state = DocEngine.redo(state);
+          renderAll();
+        });
+        $('btnSavePdf').addEventListener('click', exportPdf);
+
+        // Пустой лист A4
+        $('btnAddBlankPage').addEventListener('click', () => {
+          state = DocEngine.pushHistory(state);
+          const id = DocEngine.uid('page');
+          state.pages.push({
+            id,
+            sourceType: 'virtual-text',
+            width: 595,
+            height: 842,
+            baseRotation: 0,
+            rotation: 0,
+            hasNonZeroOffset: false,
+            pdfFileId: null,
+            pdfPageIndex: null,
+            imageDataUrl: null,
+            extractedTextItems: [],
+            annotations: []
+          });
+          state.activePageId = id;
+          renderAll();
+        });
+
+        // Масштаб
+        $('btnZoomOut').addEventListener('click', () => { zoom = Math.max(0.45, zoom - 0.15); renderToolbarState(); renderActivePageCanvas(); });
+        $('btnZoomIn').addEventListener('click', () => { zoom = Math.min(2.2, zoom + 0.15); renderToolbarState(); renderActivePageCanvas(); });
+        $('btnZoomFit').addEventListener('click', fitZoomToViewport);
+
+        // Холст (Pointer Events)
+        const overlay = $('pdfOverlayCanvas');
+        overlay.addEventListener('pointerdown', onOverlayPointerDown);
+        overlay.addEventListener('pointermove', onOverlayPointerMove);
+        overlay.addEventListener('pointerup', onOverlayPointerUp);
+        overlay.addEventListener('dblclick', e => {
+          const page = getActivePage();
+          if (!page) return;
+          const hit = hitTestAnnotation(getCanvasPoint(e), page.annotations);
+          if (hit && hit.type === 'text') {
+            state.selectedAnnotationId = hit.id;
+            openInlineTextEditor(hit);
+          }
+        });
+
+        // Инлайн-редактор текста
+        const ed = $('inlineTextEditor');
+        ed.addEventListener('blur', () => hideInlineTextEditor(true));
+        ed.addEventListener('keydown', e => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            hideInlineTextEditor(true);
+          }
+        });
+
+        // Контекстная панель выбранного объекта
+        const updateSelected = (patchFn) => {
+          const page = getActivePage();
+          const ann = page?.annotations.find(a => a.id === state.selectedAnnotationId);
+          if (!page || !ann) return;
+          state = DocEngine.updateAnnotation(state, page.id, ann.id, patchFn(ann), true);
+          renderOverlay();
+          renderFloatingBar();
+          renderToolbarState();
+        };
+
+        $('btnFontDec').addEventListener('click', () => updateSelected(a => ({ fontSize: Math.max(9, (a.fontSize || 15) - 2) })));
+        $('btnFontInc').addEventListener('click', () => updateSelected(a => ({ fontSize: Math.min(54, (a.fontSize || 15) + 2) })));
+        $('btnFloatBold').addEventListener('click', () => updateSelected(a => ({ bold: !a.bold })));
+        document.querySelectorAll('.float-color-btn').forEach(btn => {
+          btn.addEventListener('click', () => updateSelected(() => ({ color: btn.dataset.color })));
+        });
+        $('btnFloatEdit').addEventListener('click', () => {
+          const page = getActivePage();
+          const ann = page?.annotations.find(a => a.id === state.selectedAnnotationId);
+          if (ann && ann.type === 'text') openInlineTextEditor(ann);
+        });
+        $('btnFloatDelete').addEventListener('click', () => {
+          const page = getActivePage();
+          if (!page || !state.selectedAnnotationId) return;
+          state = DocEngine.deleteAnnotation(state, page.id, state.selectedAnnotationId);
+          renderAll();
+        });
+
+        // Модалка подписи
+        document.querySelectorAll('.sig-tab').forEach(tab => {
+          tab.addEventListener('click', () => {
+            sigActiveTab = tab.dataset.sigTab;
+            document.querySelectorAll('.sig-tab').forEach(t => {
+              const active = t.dataset.sigTab === sigActiveTab;
+              t.classList.toggle('bg-white', active);
+              t.classList.toggle('shadow-sm', active);
+              t.classList.toggle('text-[#1D1D1F]', active);
+              t.classList.toggle('text-[#6E6E73]', !active);
+            });
+            $('sigTabDraw').classList.toggle('hidden', sigActiveTab !== 'draw');
+            $('sigTabType').classList.toggle('hidden', sigActiveTab !== 'type');
+            $('sigTabUpload').classList.toggle('hidden', sigActiveTab !== 'upload');
+          });
+        });
+
+        document.querySelectorAll('.sig-color-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            sigInkColor = btn.dataset.color;
+            document.querySelectorAll('.sig-color-btn').forEach(b => b.classList.remove('ring-2', 'ring-offset-2', 'ring-[#0071E3]'));
+            btn.classList.add('ring-2', 'ring-offset-2', 'ring-[#0071E3]');
+          });
+        });
+
+        document.querySelectorAll('.sig-font-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            sigTypedFont = btn.dataset.font;
+            document.querySelectorAll('.sig-font-btn').forEach(b => {
+              const active = b.dataset.font === sigTypedFont;
+              b.classList.toggle('border-2', active);
+              b.classList.toggle('border-[#0071E3]', active);
+              b.classList.toggle('bg-blue-50/40', active);
+            });
+          });
+        });
+
+        // Рисование подписи с точной нормализацией координат
+        const sigCanvas = $('sigDrawCanvas');
+        const sctx = sigCanvas.getContext('2d');
+        const getSigPt = e => {
+          const r = sigCanvas.getBoundingClientRect();
+          return {
+            x: (e.clientX - r.left) * (sigCanvas.width / r.width),
+            y: (e.clientY - r.top) * (sigCanvas.height / r.height)
+          };
+        };
+
+        sigCanvas.addEventListener('pointerdown', e => {
+          sigCanvas.setPointerCapture(e.pointerId);
+          sigDrawing = true;
+          sigHasStrokes = true;
+          const pt = getSigPt(e);
+          sctx.strokeStyle = sigInkColor;
+          sctx.lineWidth = parseFloat($('sigPenWidth').value) || 2.8;
+          sctx.lineCap = 'round';
+          sctx.lineJoin = 'round';
+          sctx.beginPath();
+          sctx.moveTo(pt.x, pt.y);
+        });
+        sigCanvas.addEventListener('pointermove', e => {
+          if (!sigDrawing) return;
+          const pt = getSigPt(e);
+          sctx.lineTo(pt.x, pt.y);
+          sctx.stroke();
+        });
+        sigCanvas.addEventListener('pointerup', () => { sigDrawing = false; });
+
+        $('btnSigClearDraw').addEventListener('click', () => {
+          sctx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+          sigHasStrokes = false;
+        });
+
+        $('sigUploadInput').addEventListener('change', e => {
+          const file = e.target.files?.[0];
+          if (file) processUploadedStamp(file);
+        });
+        $('sigRemoveWhiteBg').addEventListener('change', () => {
+          const file = $('sigUploadInput').files?.[0];
+          if (file) processUploadedStamp(file);
+        });
+
+        $('btnSigInsert').addEventListener('click', () => {
+          const dataUrl = generateSignatureFromActiveTab();
+          if (!dataUrl) {
+            toast('Сначала нарисуйте, напечатайте или выберите фото подписи', 'error');
+            return;
+          }
+          insertSignatureDataUrl(dataUrl);
+          $('modalSignature').classList.add('hidden');
+        });
+
+        // Закрытие модалок и диагностика
+        document.querySelectorAll('[data-close-modal]').forEach(btn => {
+          btn.addEventListener('click', () => $(btn.dataset.closeModal).classList.add('hidden'));
+        });
+        $('btnDiagnostics').addEventListener('click', runDiagnosticsModal);
+
+        // Горячие клавиши
+        window.addEventListener('keydown', e => {
+          const tag = document.activeElement?.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+            e.preventDefault();
+            state = e.shiftKey ? DocEngine.redo(state) : DocEngine.undo(state);
+            renderAll();
+          } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+            e.preventDefault();
+            state = DocEngine.redo(state);
+            renderAll();
+          } else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedAnnotationId) {
+            const page = getActivePage();
+            if (page) {
+              e.preventDefault();
+              state = DocEngine.deleteAnnotation(state, page.id, state.selectedAnnotationId);
+              renderAll();
+            }
+          }
+        });
+
+        // Защита от случайного закрытия с несохранёнными правками
+        window.addEventListener('beforeunload', e => {
+          if (state.mode === 'pdf' && state.dirty) {
+            e.preventDefault();
+            e.returnValue = '';
+          }
+        });
+      }
+
+      return { init };
+    })();
+
+    document.addEventListener('DOMContentLoaded', App.init);
+  </script>
+</body>
+</html>
